@@ -1,0 +1,6 @@
+{
+  "name": "KODE — Brand Manager Day Journal",
+  "description": "The voice-first day journal for pharma brand managers. Speak your day and file KPIs, approvals, decisions, and follow-ups automatically.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
