@@ -1,8 +1,11 @@
-import React, { useEffect, useState } from 'react';
-import { Check, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, Volume2, VolumeX, X } from 'lucide-react';
 import { KodeCrest } from './KodeVisuals';
-import enterpriseCabinsWide from '../assets/images/enterprise_cabins_wide_1798286548737.jpg';
-import enterpriseCabinsPortrait from '../assets/images/enterprise_cabins_portrait_1798286549414.jpg';
+
+const ENTERPRISE_BG_VIDEO_SRC = '/assets/aistudio/gemini_generated_video_dbba5600_dd2fdce5.mp4';
+const VIDEO_ASPECT = 1280 / 720;
+const OBJECT_POS_X = 0.5;
+const OBJECT_POS_Y = 0.25;
 
 interface EnterprisePricingPageProps {
   onNavigateHome: () => void;
@@ -27,99 +30,131 @@ interface InquiryRecord {
   submittedAt: string;
 }
 
-const STORAGE_KEY = 'kode_enterprise_inquiries_v1';
-
-interface CabinBubbleProps {
+interface CabinConfig {
+  id: 'natu' | 'sonali' | 'boilers';
   cabinName: string;
   text: string;
-  leftPct: string;
-  bubbleBottomPct: number;
-  roofPeakBottomPct: number;
   delaySec: number;
-  mobileTranslateClass?: string;
-  mobilePointerClass?: string;
-  size: 'portrait' | 'wide';
-  onSelect: (plan: SelectedCabinPlan) => void;
+  lineOffsetPx: number;
+  pinNumber: number;
 }
 
-const CabinBubble: React.FC<CabinBubbleProps> = ({
-  cabinName,
-  text,
-  leftPct,
-  bubbleBottomPct,
-  roofPeakBottomPct,
-  delaySec,
-  mobileTranslateClass = '-translate-x-1/2',
-  mobilePointerClass = 'left-1/2',
-  size,
-  onSelect,
-}) => {
-  const lineHeightPct = Math.max(2, bubbleBottomPct - roofPeakBottomPct);
-  const delayStyle = { '--bubble-delay': `${delaySec}s` } as React.CSSProperties;
+const CABINS: CabinConfig[] = [
+  {
+    id: 'natu',
+    cabinName: 'Natu Kodi Cabin',
+    text: 'Pay-onetime; access-lifetime',
+    delaySec: 0.12,
+    lineOffsetPx: 44,
+    pinNumber: 1,
+  },
+  {
+    id: 'sonali',
+    cabinName: 'Sonali Cabin',
+    text: 'Pay Monthly- Use Unlimitedly',
+    delaySec: 0.32,
+    lineOffsetPx: 66,
+    pinNumber: 2,
+  },
+  {
+    id: 'boilers',
+    cabinName: 'Boilers Cabin',
+    text: 'Pay Annually- Use Unlimitedly',
+    delaySec: 0.52,
+    lineOffsetPx: 44,
+    pinNumber: 3,
+  },
+];
 
-  return (
-    <>
-      {/* Vertical connector line linking roof peak to talking bubble */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute z-10 -translate-x-1/2 flex flex-col items-center justify-end"
-        style={{
-          left: leftPct,
-          bottom: `${roofPeakBottomPct}%`,
-          height: `${lineHeightPct}%`,
-        }}
-      >
-        <span
-          className="animate-kode-line-enter w-[1.5px] flex-1 bg-gradient-to-b from-[#E3C16F] via-[#F2D98C] to-[#E3C16F]/85 shadow-[0_0_8px_rgba(227,193,111,0.65)]"
-          style={delayStyle}
-        />
-        <span
-          className="animate-kode-dot-pulse h-2 w-2 shrink-0 rounded-full bg-[#F5DE9A] ring-2 ring-[#E3C16F]/45 shadow-[0_0_10px_rgba(242,217,140,0.85)]"
-          style={delayStyle}
-        />
-      </div>
+// Measured roof-peak coordinates (%) across the 10s camera tilt in gemini_generated_video_dbba5600_dd2fdce5.mp4
+// Format: [timeSec, natuX, natuYTop, sonaliX, sonaliYTop, boilersX, boilersYTop]
+const TRACK_KEYFRAMES: ReadonlyArray<
+  readonly [number, number, number, number, number, number, number]
+> = [
+  [0.0, 30.8, 78.8, 51.8, 80.2, 81.5, 78.2],
+  [1.0, 30.6, 64.5, 51.6, 66.2, 82.3, 64.0],
+  [2.0, 30.5, 47.4, 51.5, 49.0, 83.0, 47.0],
+  [3.0, 30.0, 30.2, 51.4, 32.5, 83.7, 30.0],
+  [4.0, 29.4, 24.4, 51.3, 27.0, 83.8, 24.4],
+  [5.0, 28.5, 18.0, 51.3, 20.5, 83.8, 18.0],
+  [10.2, 28.0, 18.0, 51.3, 20.5, 83.8, 18.0],
+];
 
-      {/* Interactive talking bubble opening the enterprise inquiry popup */}
-      <div
-        className={`pointer-events-auto absolute z-20 ${mobileTranslateClass}`}
-        style={{
-          left: leftPct,
-          bottom: `${bubbleBottomPct}%`,
-        }}
-      >
-        <button
-          type="button"
-          onClick={() => onSelect({ cabinName, planLabel: text })}
-          aria-label={`Inquire about ${cabinName}: ${text}`}
-          className={`animate-kode-bubble-enter group relative block cursor-pointer rounded-2xl border border-[#E3C16F] bg-[#FBF5E6]/95 text-center backdrop-blur-sm transition-colors hover:bg-[#FFF9EB] hover:border-[#F5DE9A] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F2D98C] ${
-            size === 'wide'
-              ? 'px-4 py-2.5 shadow-[0_14px_34px_-6px_rgba(0,0,0,0.65),0_0_26px_-6px_rgba(227,193,111,0.48)] hover:shadow-[0_16px_38px_-6px_rgba(0,0,0,0.75),0_0_32px_-4px_rgba(242,217,140,0.7)]'
-              : 'px-3 py-2 shadow-[0_12px_30px_-6px_rgba(0,0,0,0.65),0_0_24px_-6px_rgba(227,193,111,0.45)] sm:px-3.5'
-          }`}
-          style={delayStyle}
-        >
-          <span
-            className={`block font-sans font-semibold leading-tight tracking-tight text-[#0B1324] whitespace-nowrap ${
-              size === 'wide' ? 'text-[13.5px]' : 'text-[11.5px] sm:text-[13px]'
-            }`}
-          >
-            {text}
-          </span>
-          {/* Downward speech bubble pointer meeting the connector line */}
-          <span
-            aria-hidden="true"
-            className={`absolute -bottom-[8px] h-3.5 w-3.5 -translate-x-1/2 rotate-45 border-r border-b border-[#E3C16F] bg-[#FBF5E6] transition-colors group-hover:bg-[#FFF9EB] group-hover:border-[#F5DE9A] ${mobilePointerClass}`}
-          />
-        </button>
-      </div>
-    </>
-  );
-};
+function sampleCabinCoords(timeSec: number) {
+  const clamped = Math.max(0, Math.min(timeSec, 10.2));
+  let i = 0;
+  while (i < TRACK_KEYFRAMES.length - 2 && clamped > TRACK_KEYFRAMES[i + 1][0]) {
+    i += 1;
+  }
+  const a = TRACK_KEYFRAMES[i];
+  const b = TRACK_KEYFRAMES[i + 1];
+  const span = Math.max(0.001, b[0] - a[0]);
+  const t = Math.max(0, Math.min(1, (clamped - a[0]) / span));
+  const lerp = (v1: number, v2: number) => v1 + (v2 - v1) * t;
+  return {
+    natu: { x: lerp(a[1], b[1]), y: lerp(a[2], b[2]) },
+    sonali: { x: lerp(a[3], b[3]), y: lerp(a[4], b[4]) },
+    boilers: { x: lerp(a[5], b[5]), y: lerp(a[6], b[6]) },
+  };
+}
+
+// Convert normalized video coordinates (0..1) into pixel positions inside an object-cover container.
+function mapVideoPointToContainer(
+  nx: number,
+  ny: number,
+  containerW: number,
+  containerH: number,
+) {
+  const containerAR = containerW / Math.max(1, containerH);
+  let renderW: number;
+  let renderH: number;
+  let offsetX: number;
+  let offsetY: number;
+
+  if (containerAR > VIDEO_ASPECT) {
+    renderW = containerW;
+    renderH = containerW / VIDEO_ASPECT;
+    offsetX = 0;
+    offsetY = (containerH - renderH) * OBJECT_POS_Y;
+  } else {
+    renderH = containerH;
+    renderW = containerH * VIDEO_ASPECT;
+    offsetX = (containerW - renderW) * OBJECT_POS_X;
+    offsetY = 0;
+  }
+
+  return {
+    x: offsetX + nx * renderW,
+    y: offsetY + ny * renderH,
+  };
+}
+
+const STORAGE_KEY = 'kode_enterprise_inquiries_v1';
 
 export const EnterprisePricingPage: React.FC<EnterprisePricingPageProps> = ({
   onNavigateHome,
   onNavigateStartFree,
 }) => {
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const headerRef = useRef<HTMLElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const desktopBubbleRefs = useRef<Record<CabinConfig['id'], HTMLDivElement | null>>({
+    natu: null,
+    sonali: null,
+    boilers: null,
+  });
+  const desktopLineRefs = useRef<Record<CabinConfig['id'], HTMLDivElement | null>>({
+    natu: null,
+    sonali: null,
+    boilers: null,
+  });
+  const mobilePinRefs = useRef<Record<CabinConfig['id'], HTMLButtonElement | null>>({
+    natu: null,
+    sonali: null,
+    boilers: null,
+  });
+
+  const [isMuted, setIsMuted] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<SelectedCabinPlan | null>(null);
   const [name, setName] = useState('');
   const [company, setCompany] = useState('');
@@ -129,6 +164,102 @@ export const EnterprisePricingPage: React.FC<EnterprisePricingPageProps> = ({
   const [phone, setPhone] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [submitted, setSubmitted] = useState(false);
+
+  // Attempt unmuted autoplay first; gracefully fall back to muted autoplay if blocked.
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid) return;
+
+    vid.muted = false;
+    const playPromise = vid.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise
+        .then(() => {
+          setIsMuted(false);
+        })
+        .catch(() => {
+          vid.muted = true;
+          setIsMuted(true);
+          vid.play().catch(() => {});
+        });
+    }
+  }, []);
+
+  // Track each cabin's roof peak on the full-bleed object-cover background video at 60fps.
+  useEffect(() => {
+    let rafId = 0;
+
+    const syncPositions = () => {
+      const stage = stageRef.current;
+      const vid = videoRef.current;
+      if (stage) {
+        const w = stage.clientWidth;
+        const h = stage.clientHeight;
+        const headerBottom = headerRef.current ? headerRef.current.getBoundingClientRect().bottom : 80;
+        const minBubbleTop = headerBottom + 8;
+        const t = vid ? vid.currentTime : 5.0;
+        const coords = sampleCabinCoords(t);
+
+        CABINS.forEach((cabin) => {
+          const raw = coords[cabin.id];
+          const roof = mapVideoPointToContainer(raw.x / 100, raw.y / 100, w, h);
+
+          // Desktop floating talking bubble & vertical gold connector line
+          const bubbleEl = desktopBubbleRefs.current[cabin.id];
+          const lineEl = desktopLineRefs.current[cabin.id];
+          const bubbleHeight = bubbleEl ? bubbleEl.offsetHeight : 38;
+          const bubbleWidth = bubbleEl ? bubbleEl.offsetWidth : 210;
+
+          // Keep bubble above the roof peak while preventing overlap with the top KODE logo
+          const desiredBubbleBottom = roof.y - cabin.lineOffsetPx;
+          const bubbleTop = Math.max(minBubbleTop, desiredBubbleBottom - bubbleHeight);
+          const actualBubbleBottom = bubbleTop + bubbleHeight;
+          const lineHeight = Math.max(10, roof.y - actualBubbleBottom);
+
+          // Clamp bubble horizontally inside viewport edges so long text never clips
+          const halfW = bubbleWidth / 2;
+          const clampedBubbleX = Math.max(halfW + 16, Math.min(w - halfW - 16, roof.x));
+
+          if (bubbleEl) {
+            bubbleEl.style.left = `${clampedBubbleX.toFixed(1)}px`;
+            bubbleEl.style.top = `${bubbleTop.toFixed(1)}px`;
+          }
+
+          if (lineEl) {
+            lineEl.style.left = `${roof.x.toFixed(1)}px`;
+            lineEl.style.top = `${actualBubbleBottom.toFixed(1)}px`;
+            lineEl.style.height = `${lineHeight.toFixed(1)}px`;
+          }
+
+          // Mobile numbered roof pin (hidden gracefully if cropped outside narrow screen)
+          const pinEl = mobilePinRefs.current[cabin.id];
+          if (pinEl) {
+            const visible = roof.x >= 18 && roof.x <= w - 18 && roof.y >= headerBottom + 18 && roof.y <= h - 90;
+            pinEl.style.left = `${roof.x.toFixed(1)}px`;
+            pinEl.style.top = `${roof.y.toFixed(1)}px`;
+            pinEl.style.opacity = visible ? '1' : '0';
+            pinEl.style.pointerEvents = visible ? 'auto' : 'none';
+          }
+        });
+      }
+
+      rafId = window.requestAnimationFrame(syncPositions);
+    };
+
+    rafId = window.requestAnimationFrame(syncPositions);
+    return () => window.cancelAnimationFrame(rafId);
+  }, []);
+
+  const handleToggleMute = () => {
+    const vid = videoRef.current;
+    if (!vid) return;
+    const nextMuted = !vid.muted;
+    vid.muted = nextMuted;
+    setIsMuted(nextMuted);
+    if (vid.paused) {
+      vid.play().catch(() => {});
+    }
+  };
 
   const closeModal = () => {
     setSelectedPlan(null);
@@ -215,136 +346,159 @@ export const EnterprisePricingPage: React.FC<EnterprisePricingPageProps> = ({
   };
 
   return (
-    <div className="relative flex min-h-screen flex-col justify-between overflow-hidden bg-[#0B1324] text-[#F4F6FA]">
-      {/* Full-bleed twilight courtyard background with interactive animated speech bubbles & connector lines */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        {/* Portrait / tablet / split-screen plate (3:4) */}
-        <div className="absolute inset-0 flex items-end justify-center overflow-hidden lg:hidden">
-          <div className="relative aspect-[3/4] min-h-full min-w-full shrink-0">
-            <img
-              src={enterpriseCabinsPortrait}
-              alt=""
-              referrerPolicy="no-referrer"
-              className="pointer-events-none h-full w-full object-cover select-none"
-            />
-            <div
-              className="pointer-events-none absolute inset-0"
-              style={{
-                background:
-                  'linear-gradient(180deg, rgba(7, 13, 27, 0.58) 0%, rgba(10, 18, 36, 0.12) 26%, rgba(10, 18, 36, 0) 76%, rgba(8, 14, 28, 0.65) 100%)',
-              }}
-            />
-
-            <CabinBubble
-              size="portrait"
-              cabinName="Natu Kodi Cabin"
-              text="Pay-onetime; access-lifetime"
-              leftPct="27.5%"
-              bubbleBottomPct={42.5}
-              roofPeakBottomPct={37.8}
-              delaySec={0.12}
-              mobileTranslateClass="-translate-x-[32%] sm:-translate-x-1/2"
-              mobilePointerClass="left-[32%] sm:left-1/2"
-              onSelect={handleOpenPlan}
-            />
-            <CabinBubble
-              size="portrait"
-              cabinName="Sonali Cabin"
-              text="Pay Monthly- Use Unlimitedly"
-              leftPct="52%"
-              bubbleBottomPct={50.5}
-              roofPeakBottomPct={38.2}
-              delaySec={0.32}
-              onSelect={handleOpenPlan}
-            />
-            <CabinBubble
-              size="portrait"
-              cabinName="Boilers Cabin"
-              text="Pay Annually- Use Unlimitedly"
-              leftPct="81.5%"
-              bubbleBottomPct={42.5}
-              roofPeakBottomPct={38.2}
-              delaySec={0.52}
-              mobileTranslateClass="-translate-x-[74%] sm:-translate-x-1/2"
-              mobilePointerClass="left-[74%] sm:left-1/2"
-              onSelect={handleOpenPlan}
-            />
-          </div>
-        </div>
-
-        {/* Widescreen desktop plate (16:9) */}
-        <div className="hidden lg:flex absolute inset-0 items-end justify-center overflow-hidden">
-          <div className="relative aspect-[16/9] min-h-full min-w-full shrink-0">
-            <img
-              src={enterpriseCabinsWide}
-              alt=""
-              referrerPolicy="no-referrer"
-              className="pointer-events-none h-full w-full object-cover select-none"
-            />
-            <div
-              className="pointer-events-none absolute inset-0"
-              style={{
-                background:
-                  'linear-gradient(180deg, rgba(7, 13, 27, 0.58) 0%, rgba(10, 18, 36, 0.12) 26%, rgba(10, 18, 36, 0) 76%, rgba(8, 14, 28, 0.65) 100%)',
-              }}
-            />
-
-            <CabinBubble
-              size="wide"
-              cabinName="Natu Kodi Cabin"
-              text="Pay-onetime; access-lifetime"
-              leftPct="38%"
-              bubbleBottomPct={45}
-              roofPeakBottomPct={40.4}
-              delaySec={0.12}
-              onSelect={handleOpenPlan}
-            />
-            <CabinBubble
-              size="wide"
-              cabinName="Sonali Cabin"
-              text="Pay Monthly- Use Unlimitedly"
-              leftPct="50.5%"
-              bubbleBottomPct={52.5}
-              roofPeakBottomPct={40.8}
-              delaySec={0.32}
-              onSelect={handleOpenPlan}
-            />
-            <CabinBubble
-              size="wide"
-              cabinName="Boilers Cabin"
-              text="Pay Annually- Use Unlimitedly"
-              leftPct="65.5%"
-              bubbleBottomPct={44.5}
-              roofPeakBottomPct={39.9}
-              delaySec={0.52}
-              onSelect={handleOpenPlan}
-            />
-          </div>
-        </div>
+    <div
+      ref={stageRef}
+      className="relative flex min-h-screen flex-col justify-between overflow-hidden bg-[#0B1324] text-[#F4F6FA]"
+    >
+      {/* Full-bleed background video covering the entire page */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+        <video
+          ref={videoRef}
+          src={ENTERPRISE_BG_VIDEO_SRC}
+          autoPlay
+          loop
+          muted={isMuted}
+          playsInline
+          preload="auto"
+          className="h-full w-full object-cover object-[50%_25%] select-none"
+        />
+        {/* Subtle top & bottom twilight gradient scrims keeping the logo and footer sharp */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(7, 13, 27, 0.56) 0%, rgba(10, 18, 36, 0.14) 22%, rgba(10, 18, 36, 0) 74%, rgba(8, 14, 28, 0.62) 100%)',
+          }}
+        />
       </div>
 
-      {/* Top centered KODE logo lockup matching the mockup */}
-      <header className="relative z-10 flex w-full justify-center px-6 pt-7 sm:pt-9">
+      {/* Desktop interactive talking bubbles & connector lines synced directly to the background video */}
+      <div className="pointer-events-none hidden lg:block absolute inset-0 z-10 overflow-hidden">
+        {CABINS.map((cabin) => {
+          const delayStyle = { '--bubble-delay': `${cabin.delaySec}s` } as React.CSSProperties;
+
+          return (
+            <React.Fragment key={cabin.id}>
+              <div
+                ref={(el) => {
+                  desktopLineRefs.current[cabin.id] = el;
+                }}
+                aria-hidden="true"
+                className="pointer-events-none absolute -translate-x-1/2 flex flex-col items-center justify-end"
+              >
+                <span
+                  className="animate-kode-line-enter w-[1.5px] flex-1 bg-gradient-to-b from-[#E3C16F] via-[#F2D98C] to-[#E3C16F]/85 shadow-[0_0_8px_rgba(227,193,111,0.65)]"
+                  style={delayStyle}
+                />
+                <span
+                  className="animate-kode-dot-pulse h-2 w-2 shrink-0 rounded-full bg-[#F5DE9A] ring-2 ring-[#E3C16F]/45 shadow-[0_0_10px_rgba(242,217,140,0.85)]"
+                  style={delayStyle}
+                />
+              </div>
+
+              <div
+                ref={(el) => {
+                  desktopBubbleRefs.current[cabin.id] = el;
+                }}
+                className="pointer-events-auto absolute z-20 -translate-x-1/2"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleOpenPlan({ cabinName: cabin.cabinName, planLabel: cabin.text })}
+                  aria-label={`Inquire about ${cabin.cabinName}: ${cabin.text}`}
+                  className="animate-kode-bubble-enter group relative block cursor-pointer rounded-2xl border border-[#E3C16F] bg-[#FBF5E6]/95 px-4 py-2 text-center backdrop-blur-sm shadow-[0_14px_34px_-6px_rgba(0,0,0,0.65),0_0_26px_-6px_rgba(227,193,111,0.48)] transition-colors hover:bg-[#FFF9EB] hover:border-[#F5DE9A] hover:shadow-[0_16px_38px_-6px_rgba(0,0,0,0.75),0_0_32px_-4px_rgba(242,217,140,0.7)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F2D98C]"
+                  style={delayStyle}
+                >
+                  <span className="block font-sans text-[13.5px] font-semibold leading-tight tracking-tight text-[#0B1324] whitespace-nowrap">
+                    {cabin.text}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="absolute -bottom-[7px] left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-r border-b border-[#E3C16F] bg-[#FBF5E6] transition-colors group-hover:bg-[#FFF9EB] group-hover:border-[#F5DE9A]"
+                  />
+                </button>
+              </div>
+            </React.Fragment>
+          );
+        })}
+      </div>
+
+      {/* Mobile / tablet numbered roof pins on the background video */}
+      <div className="pointer-events-none lg:hidden absolute inset-0 z-10 overflow-hidden">
+        {CABINS.map((cabin) => (
+          <button
+            key={cabin.id}
+            ref={(el) => {
+              mobilePinRefs.current[cabin.id] = el;
+            }}
+            type="button"
+            onClick={() => handleOpenPlan({ cabinName: cabin.cabinName, planLabel: cabin.text })}
+            aria-label={`Inquire about ${cabin.cabinName}: ${cabin.text}`}
+            className="absolute flex h-7 w-7 -translate-x-1/2 -translate-y-full cursor-pointer items-center justify-center rounded-full border border-[#F5DE9A] bg-[#0B1324]/85 text-xs font-semibold text-[#F5DE9A] shadow-[0_0_12px_rgba(227,193,111,0.75)] backdrop-blur-sm transition-opacity"
+            style={{ opacity: 0 }}
+          >
+            {cabin.pinNumber}
+          </button>
+        ))}
+      </div>
+
+      {/* Discreet audio toggle in top-right corner */}
+      <button
+        type="button"
+        onClick={handleToggleMute}
+        aria-label={isMuted ? 'Unmute background video' : 'Mute background video'}
+        title={isMuted ? 'Unmute sound' : 'Mute sound'}
+        className="fixed top-4 right-4 z-30 flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-white/20 bg-[#0B1324]/75 text-[#F4F6FA] backdrop-blur-md transition-colors hover:border-[#E3C16F]/60 hover:text-[#F2D98C]"
+      >
+        {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+      </button>
+
+      {/* Top centered KODE logo lockup */}
+      <header ref={headerRef} className="relative z-20 flex w-full justify-center px-6 pt-4 sm:pt-5">
         <button
           type="button"
           onClick={onNavigateHome}
           aria-label="Back to KODE home"
-          className="flex cursor-pointer items-center gap-3.5 transition-opacity hover:opacity-90"
+          className="flex cursor-pointer items-center gap-3 transition-opacity hover:opacity-90"
         >
-          <KodeCrest className="h-11 w-11 shrink-0 sm:h-12 sm:w-12" />
+          <KodeCrest className="h-9 w-9 shrink-0 sm:h-10 sm:w-10" />
           <div className="text-left">
-            <div className="font-serif text-[28px] font-semibold leading-none tracking-[0.22em] text-[#E3C16F] sm:text-[32px]">
+            <div className="font-serif text-[24px] font-semibold leading-none tracking-[0.22em] text-[#E3C16F] sm:text-[26px]">
               KODE
             </div>
-            <div className="mt-1 text-[10px] font-medium tracking-[0.22em] text-[#D8DFEC]">
+            <div className="mt-0.5 text-[9.5px] font-medium tracking-[0.22em] text-[#D8DFEC]">
               BRAND MANAGER DAY JOURNAL
             </div>
           </div>
         </button>
       </header>
 
+      {/* Mobile / tablet tappable pricing cards docked cleanly over the bottom of the background video */}
+      <div className="relative z-20 mt-auto grid w-full max-w-md grid-cols-1 gap-2.5 self-center px-5 pb-5 sm:max-w-lg lg:hidden">
+        {CABINS.map((cabin) => (
+          <button
+            key={cabin.id}
+            type="button"
+            onClick={() => handleOpenPlan({ cabinName: cabin.cabinName, planLabel: cabin.text })}
+            className="flex cursor-pointer items-center gap-3 rounded-2xl border border-[#E3C16F] bg-[#FBF5E6]/92 px-4 py-2.5 text-left shadow-[0_12px_28px_-8px_rgba(0,0,0,0.7)] backdrop-blur-sm transition-colors hover:bg-[#FFF9EB]"
+          >
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#0B1324] text-xs font-semibold text-[#F2D98C]">
+              {cabin.pinNumber}
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#5D4C20]">
+                {cabin.cabinName}
+              </span>
+              <span className="block text-[13.5px] font-semibold leading-tight text-[#0B1324]">
+                {cabin.text}
+              </span>
+            </span>
+          </button>
+        ))}
+      </div>
+
       {/* Bottom bar */}
-      <footer className="relative z-10 w-full border-t border-[#E3C16F]/30 bg-[#0A1222]/85 py-3.5 backdrop-blur-sm">
+      <footer className="relative z-20 w-full border-t border-[#E3C16F]/30 bg-[#0A1222]/85 py-3.5 backdrop-blur-sm">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-x-6 gap-y-2 px-6 text-sm font-medium text-[#E3C16F]">
           <button
             type="button"

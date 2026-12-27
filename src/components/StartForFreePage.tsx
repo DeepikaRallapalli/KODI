@@ -1,8 +1,9 @@
-import React from 'react';
-import { Mic, AudioLines } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Mic, AudioLines, Volume2, VolumeX } from 'lucide-react';
 import { KodeCrest } from './KodeVisuals';
 import freeTierWide from '../assets/images/free_tier_rooftop_wide_1798295099274.jpg';
-import freeTierPortrait from '../assets/images/free_tier_rooftop_portrait_1798295099704.jpg';
+
+const FREE_BG_VIDEO_SRC = '/assets/aistudio/gemini_generated_video_7d46ede2_68b9d9e8.mp4';
 
 interface StartForFreePageProps {
   onNavigateHome: () => void;
@@ -121,32 +122,159 @@ export const StartForFreePage: React.FC<StartForFreePageProps> = ({
   onNavigateHome,
   onNavigateEnterprise,
 }) => {
+  const portraitVideoRef = useRef<HTMLVideoElement | null>(null);
+  const wideVideoRef = useRef<HTMLVideoElement | null>(null);
+  const [isMuted, setIsMuted] = useState(false);
+
+  const getActiveVideo = () => {
+    if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+      return wideVideoRef.current;
+    }
+    return portraitVideoRef.current;
+  };
+
+  useEffect(() => {
+    const isWide = typeof window !== 'undefined' && window.innerWidth >= 1024;
+    const activeVideo = isWide ? wideVideoRef.current : portraitVideoRef.current;
+    const inactiveVideo = isWide ? portraitVideoRef.current : wideVideoRef.current;
+
+    if (inactiveVideo) {
+      inactiveVideo.muted = true;
+      inactiveVideo.pause();
+    }
+
+    if (!activeVideo) return;
+    activeVideo.muted = false;
+    const p = activeVideo.play();
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        setIsMuted(false);
+      }).catch(() => {
+        activeVideo.muted = true;
+        setIsMuted(true);
+        activeVideo.play().catch(() => {});
+      });
+    }
+  }, []);
+
+  const handleToggleMute = () => {
+    const activeVideo = getActiveVideo();
+    if (!activeVideo) return;
+    const nextMuted = !activeVideo.muted;
+    activeVideo.muted = nextMuted;
+    setIsMuted(nextMuted);
+    if (activeVideo.paused) {
+      activeVideo.play().catch(() => {});
+    }
+  };
+
+  const handleReplayRooster = () => {
+    const activeVideo = getActiveVideo();
+    if (!activeVideo) return;
+    activeVideo.currentTime = 0;
+    activeVideo.muted = false;
+    setIsMuted(false);
+    activeVideo.play().catch(() => {});
+  };
+
   return (
     <div className="relative flex min-h-screen flex-col justify-between overflow-hidden bg-[#0B1324] text-[#F4F6FA]">
-      {/* Full-bleed dawn rooftop terrace backdrop with rooster on the left parapet */}
+      {/* Full-bleed animated dawn rooftop terrace background */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-        <img
-          src={freeTierPortrait}
-          alt=""
-          referrerPolicy="no-referrer"
-          className="h-full w-full object-cover object-[18%_bottom] select-none lg:hidden"
-        />
-        <img
-          src={freeTierWide}
-          alt=""
-          referrerPolicy="no-referrer"
-          className="hidden h-full w-full object-cover object-[center_bottom] select-none lg:block"
-        />
+        {/* Portrait / tablet / narrow viewports: full-bleed animated background video */}
+        <div className="absolute inset-0 overflow-hidden lg:hidden">
+          <video
+            ref={portraitVideoRef}
+            src={FREE_BG_VIDEO_SRC}
+            autoPlay
+            loop
+            muted={isMuted}
+            playsInline
+            preload="auto"
+            className="h-[107%] w-full object-cover object-[center_top] select-none"
+          />
+          <button
+            type="button"
+            onClick={handleReplayRooster}
+            aria-label="Replay rooster crow"
+            title="Replay rooster crow"
+            className="pointer-events-auto absolute z-20 cursor-pointer rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-[#E3C16F]"
+            style={{ left: '2%', bottom: '28%', width: '28%', height: '24%' }}
+          />
+        </div>
 
-        {/* Light edge-only scrim keeping the dawn skyline and left rooster bright and clear */}
+        {/* Widescreen desktop: static right skyline plate blended with animated crowing rooster video on the left */}
+        <div className="hidden lg:block absolute inset-0 overflow-hidden">
+          <img
+            src={freeTierWide}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 h-full w-full object-cover object-[right_bottom] select-none"
+          />
+
+          {/* Subtle darkening wash over the static left rooster before animated video blends over it */}
+          <div
+            className="absolute inset-y-0 left-0 w-[56%]"
+            style={{
+              background:
+                'linear-gradient(270deg, rgba(11, 19, 36, 0) 0%, rgba(11, 19, 36, 0.72) 28%, rgba(11, 19, 36, 0.96) 55%, rgba(11, 19, 36, 1) 100%)',
+            }}
+          />
+
+          {/* Seamless full-height animated rooster video anchored cleanly on the left */}
+          <div
+            className="absolute left-0 bottom-[-6%] top-0 flex justify-start overflow-hidden"
+            style={{
+              width: '54%',
+              maxWidth: '720px',
+              WebkitMaskImage:
+                'linear-gradient(to left, transparent 0%, rgba(0,0,0,0.45) 14%, #000 32%, #000 100%)',
+              maskImage:
+                'linear-gradient(to left, transparent 0%, rgba(0,0,0,0.45) 14%, #000 32%, #000 100%)',
+            }}
+          >
+            <video
+              ref={wideVideoRef}
+              src={FREE_BG_VIDEO_SRC}
+              autoPlay
+              loop
+              muted={isMuted}
+              playsInline
+              preload="auto"
+              className="h-full w-full object-cover object-[left_center] select-none"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={handleReplayRooster}
+            aria-label="Replay rooster crow"
+            title="Replay rooster crow"
+            className="pointer-events-auto absolute z-20 cursor-pointer rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-[#E3C16F]"
+            style={{ left: '2%', bottom: '28%', width: '18%', height: '30%' }}
+          />
+        </div>
+
+        {/* Light edge-only scrim keeping text sharp and concealing the bottom corner sparkle */}
         <div
-          className="absolute inset-0"
+          className="pointer-events-none absolute inset-0"
           style={{
             background:
-              'linear-gradient(180deg, rgba(7, 13, 27, 0.56) 0%, rgba(10, 18, 36, 0.12) 26%, rgba(10, 18, 36, 0) 74%, rgba(8, 14, 28, 0.72) 100%)',
+              'linear-gradient(180deg, rgba(7, 13, 27, 0.56) 0%, rgba(10, 18, 36, 0.12) 26%, rgba(10, 18, 36, 0) 72%, rgba(8, 14, 28, 0.52) 88%, rgba(8, 14, 28, 0.94) 100%)',
           }}
         />
       </div>
+
+      {/* Discreet audio toggle in top-right corner */}
+      <button
+        type="button"
+        onClick={handleToggleMute}
+        aria-label={isMuted ? 'Unmute background video' : 'Mute background video'}
+        title={isMuted ? 'Unmute sound' : 'Mute sound'}
+        className="fixed top-4 right-4 z-30 flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-white/20 bg-[#0B1324]/75 text-[#F4F6FA] backdrop-blur-md transition-colors hover:border-[#E3C16F]/60 hover:text-[#F2D98C]"
+      >
+        {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+      </button>
 
       {/* Top centered KODE logo lockup (clicking returns Home) */}
       <header className="relative z-10 flex w-full justify-center px-6 pt-6 sm:pt-8">
@@ -231,7 +359,7 @@ export const StartForFreePage: React.FC<StartForFreePageProps> = ({
       </main>
 
       {/* Bottom bar */}
-      <footer className="relative z-10 w-full border-t border-[#E3C16F]/30 bg-[#0A1222]/85 py-3.5 backdrop-blur-sm">
+      <footer className="relative z-10 w-full border-t border-[#E3C16F]/30 bg-[#0A1222]/90 py-3.5 backdrop-blur-sm">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-x-6 gap-y-2 px-6 text-sm font-medium text-[#E3C16F]">
           <button
             type="button"
